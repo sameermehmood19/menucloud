@@ -2,7 +2,7 @@
 
 University cloud computing prototype: a multi-restaurant digital menu system. Keep the code simple enough for 4 students to read and explain.
 
-**Status:** backend services are built and tested end to end (Neon + S3). The frontend pages are still placeholders.
+**Status:** backend and frontend are built and tested end to end (Neon + S3, browser-tested demo flow). Docker setup is written but not run yet.
 
 ## What it does (target)
 - Admin logs in (JWT), adds restaurants (auto codes REST001, REST002, ...), activates/deactivates subscriptions, uploads/replaces a menu image per restaurant, sees last update time and menu history.
@@ -75,5 +75,13 @@ Code layout inside each service: `src/index.js` (setup), `src/routes/*.js`, `src
 3. App at http://localhost (gateway on port 80). `db/init.sql` runs automatically on first start of the postgres container; compose builds its own `DATABASE_URL` pointing at the `postgres` container.
 4. Check: `curl localhost/api/auth/health`, `docker compose ps`.
 
+## Frontend (built)
+React 18 + Vite + Tailwind (design tokens in `tailwind.config.js`, from the Figma file) + React Router. Routes: `/login`, `/dashboard`, `/restaurants/:id` (admin, guarded by `AdminLayout`, JWT in localStorage `menucloud_token`), and public `/display/:code`.
+- `src/api.js`: all backend calls (`api.*`), token helpers; a 401 clears the token and fires `menucloud:logout`. Upload uses XHR for progress.
+- `src/components/`: Button, Input, Badge, Toggle, Card, Table, Modal, Toast, Sidebar, Topbar, AdminLayout, AddRestaurantModal.
+- `src/pages/`: Login, Dashboard (real stats, table, add modal, activity derived from data), RestaurantDetail (preview, drag-drop upload, history), Display.
+- Display page: polls `/api/restaurants/public/:code` every 10 s and also on SSE `menu-updated`; crossfades two image layers; states loading / no menu / paused / not found / "Reconnecting..." when offline. Sizes use `vmin`.
+- Sidebar items Menus, Displays, Activity, Settings are inert ("coming soon").
+
 ## Not built yet
-Frontend: admin login page, dashboard (restaurants, subscription toggle, upload, history) and the full-screen display page (SSE + 10 s polling). Backend is complete; the Docker setup is written but has not been run yet.
+The Docker setup is written but has not been run.

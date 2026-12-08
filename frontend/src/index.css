@@ -1,3 +1,17 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-ivory font-sans text-charcoal antialiased;
+    font-variation-settings: 'opsz' 14;
+  }
+  h1, h2, h3 { @apply font-serif font-semibold text-espresso; }
+}
+
+@layer components {
+  .eyebrow { @apply text-eyebrow font-medium uppercase text-brass; }
+  .caption { @apply text-caption font-medium uppercase; }
+}
