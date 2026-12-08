@@ -2,7 +2,7 @@
 
 University cloud computing prototype: a multi-restaurant digital menu system. Keep the code simple enough for 4 students to read and explain.
 
-**Status: scaffold only.** Every service has just a `GET /health` endpoint; no features yet.
+**Status:** backend services are built and tested end to end (Neon + S3). The frontend pages are still placeholders.
 
 ## What it does (target)
 - Admin logs in (JWT), adds restaurants (auto codes REST001, REST002, ...), activates/deactivates subscriptions, uploads/replaces a menu image per restaurant, sees last update time and menu history.
@@ -23,6 +23,22 @@ menu-service -> AWS S3
 Planned data flow: admin uploads image -> menu-service stores it in S3 and inserts a `menus` row -> notifies realtime-service -> realtime-service pushes an SSE event -> display page reloads the image. The display page also polls every 10 s in case SSE drops.
 
 Gateway/proxy strips the `/api/<name>` prefix, so inside a service routes are just `/health`, `/login`, etc.
+**Exception:** `/api/events/X` maps to `/events/X` (so `/api/events/REST001` reaches `GET /events/REST001`). `POST /notify` is internal and is never routed by the gateway.
+
+## Backend (what each service does)
+All error responses are `{ "error": "message" }`. Full curl examples are in [README.md](README.md).
+
+| Service | Routes (inside the service) |
+|---|---|
+| auth-service | `POST /login` (bcrypt, returns JWT, 8h) · `GET /verify`. Seeds/updates the admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` on every start. |
+| restaurant-service | JWT: `GET /`, `POST /`, `GET/PUT/DELETE /:id`, `PATCH /:id/subscription` (body `{is_active}` or empty = flip). Public: `GET /public/:code` -> `{code, name, is_active, menu}` (`menu` is null when inactive or no upload). Code is built from the serial id in one SQL statement (`REST` + 3-digit id). |
+| menu-service | JWT: `POST /:restaurantId/upload` (multipart field `image`, jpg/png checked by magic bytes, 10 MB), `GET /:restaurantId/history`. Public: `GET /image/:menuId` -> 302 to a 5-minute pre-signed S3 URL. |
+| realtime-service | `GET /events/:code` (SSE: `connected`, `menu-updated`, `: heartbeat` every 25 s) · `POST /notify {code}` needs header `x-internal-key` = `INTERNAL_API_KEY`. |
+
+Upload flow: menu-service uploads to S3 (`menus/<code>/<time>-<rand>.<ext>`), then in one DB transaction marks the old menu inactive and inserts the new active one, then calls realtime `/notify`. A failed notify does not fail the upload (response has `notified:false`; displays still poll).
+`menus.image_url` stores the stable path `/api/menus/image/<id>`, not an S3 URL: the bucket is private and a fresh pre-signed URL is made on each request.
+
+Code layout inside each service: `src/index.js` (setup), `src/routes/*.js`, `src/db.js` (pg pool), `src/middleware/errors.js` (`wrap`, `notFound`, `errorHandler`). Services that check logins (auth, restaurant, menu) share an identical copy of `src/middleware/auth.js` (`requireAuth`) and must use the same `JWT_SECRET`.
 
 ## Layout
 | Path | Purpose |
@@ -46,18 +62,18 @@ Gateway/proxy strips the `/api/<name>` prefix, so inside a service routes are ju
 - Keep it simple: no extra frameworks, ORMs or abstractions.
 
 ## Run locally (no Docker)
-1. `cp .env.example .env` and set `DATABASE_URL` (Neon connection string), `JWT_SECRET`, admin and AWS values.
+1. `cp .env.example .env` and set `DATABASE_URL` (Neon connection string), `JWT_SECRET`, `INTERNAL_API_KEY`, admin and AWS values (region, keys, `S3_BUCKET`).
 2. `npm run install:all` (installs root, 4 services, frontend).
-3. `npm run db:init` (creates the tables in your database).
-4. `npm run dev` starts all 4 services (`node --watch`) plus Vite on http://localhost:5173.
+3. `npm run db:init` (creates the tables in your database; safe to re-run).
+4. `npm run dev` starts all 4 services (`node --watch-path=./src`, so only source edits restart them) plus Vite on http://localhost:5173.
    Vite proxies `/api/auth|restaurants|menus|events` to ports 4001-4004 (SSE-safe), replacing the gateway.
 5. Check: `curl localhost:5173/api/auth/health`.
 
 ## Run with Docker (cloud VM)
-1. `cp .env.example .env` and fill in the values (`POSTGRES_*`, `JWT_SECRET`, AWS, admin).
+1. `cp .env.example .env` and fill in the values (`POSTGRES_*`, `JWT_SECRET`, `INTERNAL_API_KEY`, AWS, admin).
 2. `docker compose up --build`
 3. App at http://localhost (gateway on port 80). `db/init.sql` runs automatically on first start of the postgres container; compose builds its own `DATABASE_URL` pointing at the `postgres` container.
 4. Check: `curl localhost/api/auth/health`, `docker compose ps`.
 
 ## Not built yet
-Auth/JWT login and admin seeding, restaurant CRUD, S3 upload, menu history, SSE + polling display, admin UI.
+Frontend: admin login page, dashboard (restaurants, subscription toggle, upload, history) and the full-screen display page (SSE + 10 s polling). Backend is complete; the Docker setup is written but has not been run yet.
