@@ -1,104 +1,112 @@
-# Used on the cloud VM: docker compose up --build
-# (Locally without Docker, use `npm run dev` instead - see CLAUDE.md.)
+# Production / cloud VM:  docker compose up -d --build
+# The database is Neon (DATABASE_URL in .env). To use a local postgres container
+# instead, see "Optional local database" in docs/DEPLOYMENT.md (profile: local-db).
 x-service: &service
   env_file: .env
   restart: unless-stopped
-  depends_on:
-    postgres:
-      condition: service_healthy
+  init: true
+  logging: &logging
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+# Overrides the localhost URLs from .env so containers find each other by name.
+x-env: &env
+  RESTAURANT_SERVICE_URL: http://restaurant-service:4002
+  MENU_SERVICE_URL: http://menu-service:4003
+  REALTIME_SERVICE_URL: http://realtime-service:4004
 
 services:
-  postgres:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
   auth-service:
     <<: *service
     build: ./services/auth-service
-    environment: &db-env
-      PORT: 4001
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      RESTAURANT_SERVICE_URL: http://restaurant-service:4002
-      MENU_SERVICE_URL: http://menu-service:4003
-      REALTIME_SERVICE_URL: http://realtime-service:4004
+    environment: { <<: *env, PORT: 4001 }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4001/health"]
-      interval: 10s
+      interval: 15s
       timeout: 3s
       retries: 5
+      start_period: 15s
 
   restaurant-service:
     <<: *service
     build: ./services/restaurant-service
-    environment:
-      <<: *db-env
-      PORT: 4002
+    environment: { <<: *env, PORT: 4002 }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4002/health"]
-      interval: 10s
+      interval: 15s
       timeout: 3s
       retries: 5
+      start_period: 15s
 
   menu-service:
     <<: *service
     build: ./services/menu-service
-    environment:
-      <<: *db-env
-      PORT: 4003
+    environment: { <<: *env, PORT: 4003 }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4003/health"]
-      interval: 10s
+      interval: 15s
       timeout: 3s
       retries: 5
+      start_period: 15s
 
   realtime-service:
     <<: *service
     build: ./services/realtime-service
-    environment:
-      <<: *db-env
-      PORT: 4004
+    environment: { <<: *env, PORT: 4004 }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4004/health"]
-      interval: 10s
+      interval: 15s
       timeout: 3s
       retries: 5
+      start_period: 15s
 
   frontend:
     build: ./frontend
     restart: unless-stopped
+    logging: *logging
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/health"]
-      interval: 10s
+      interval: 15s
       timeout: 3s
       retries: 5
 
   gateway:
     build: ./gateway
     restart: unless-stopped
+    logging: *logging
     ports:
       - "80:80"
+    volumes:
+      - /var/www/certbot:/var/www/certbot:ro   # Let's Encrypt HTTP challenge files (see HTTPS in docs)
     depends_on:
-      - auth-service
-      - restaurant-service
-      - menu-service
-      - realtime-service
-      - frontend
+      auth-service: { condition: service_healthy }
+      restaurant-service: { condition: service_healthy }
+      menu-service: { condition: service_healthy }
+      realtime-service: { condition: service_healthy }
+      frontend: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/health"]
-      interval: 10s
+      interval: 15s
       timeout: 3s
       retries: 5
+
+  # Optional local database (not started by default): docker compose --profile local-db up -d --build
+  postgres:
+    profiles: ["local-db"]
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-menucloud}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-menucloud}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
   pgdata:

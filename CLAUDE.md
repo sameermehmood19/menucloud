@@ -2,7 +2,7 @@
 
 University cloud computing prototype: a multi-restaurant digital menu system. Keep the code simple enough for 4 students to read and explain.
 
-**Status:** backend and frontend are built and tested end to end (Neon + S3, browser-tested demo flow). Docker setup is written but not run yet.
+**Status:** backend and frontend are built and tested end to end (Neon + S3, browser-tested demo flow). Docker/EC2 deployment is written (see docs/DEPLOYMENT.md) but not run yet: no Docker on the dev laptop.
 
 ## What it does (target)
 - Admin logs in (JWT), adds restaurants (auto codes REST001, REST002, ...), activates/deactivates subscriptions, uploads/replaces a menu image per restaurant, sees last update time and menu history.
@@ -71,10 +71,12 @@ Code layout inside each service: `src/index.js` (setup), `src/routes/*.js`, `src
 5. Check: `curl localhost:5173/api/auth/health`.
 
 ## Run with Docker (cloud VM)
-1. `cp .env.example .env` and fill in the values (`POSTGRES_*`, `JWT_SECRET`, `INTERNAL_API_KEY`, AWS, admin).
-2. `docker compose up --build`
-3. App at http://localhost (gateway on port 80). `db/init.sql` runs automatically on first start of the postgres container; compose builds its own `DATABASE_URL` pointing at the `postgres` container.
-4. Check: `curl localhost/api/auth/health`, `docker compose ps`.
+Full beginner guide for AWS EC2 (ap-southeast-2), HTTPS, CloudWatch and the demo checklist: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Diagrams, DB design and cloud services: [docs/architecture.md](docs/architecture.md).
+1. `cp .env.example .env` and fill in the values (Neon `DATABASE_URL`, `JWT_SECRET`, `INTERNAL_API_KEY`, AWS, admin).
+2. `docker compose up -d --build` (the database is Neon; the `postgres` container only starts with `--profile local-db`).
+3. App at http://localhost (gateway on port 80). Compose overrides only the `*_SERVICE_URL` values so containers find each other.
+4. HTTPS: `docker compose -f docker-compose.yml -f docker-compose.https.yml up -d` with `DOMAIN` in `.env` (uses `gateway/nginx.https.conf.template`; routes shared in `gateway/routes.inc`).
+5. Check: `curl localhost/api/auth/health`, `docker compose ps` (all `healthy`).
 
 ## Frontend (built)
 React 18 + Vite + Tailwind (design tokens in `tailwind.config.js`, from the Figma file) + React Router. Routes: `/login`, `/dashboard`, `/restaurants/:id` (admin, guarded by `AdminLayout`, JWT in localStorage `menucloud_token`), and public `/display/:code`.
@@ -85,4 +87,4 @@ React 18 + Vite + Tailwind (design tokens in `tailwind.config.js`, from the Figm
 - Sidebar items Menus, Displays, Activity, Settings are inert ("coming soon").
 
 ## Not built yet
-The Docker setup is written but has not been run.
+The Docker setup and EC2 deployment have not been run yet.

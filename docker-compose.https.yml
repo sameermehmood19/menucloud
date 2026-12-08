@@ -1,0 +1,12 @@
+# HTTPS add-on. Use together with the main file (see docs/DEPLOYMENT.md, section HTTPS):
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+# Requires DOMAIN=<your>.sslip.io in .env and a certificate from Certbot.
+services:
+  gateway:
+    ports:
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ./gateway/nginx.https.conf.template:/etc/nginx/templates/default.conf.template:ro
