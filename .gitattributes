@@ -1,0 +1,20 @@
+# Force LF line endings everywhere (the EC2 server and Docker containers run Linux).
+* text=auto eol=lf
+
+*.sh         text eol=lf
+*.conf       text eol=lf
+*.inc        text eol=lf
+*.template   text eol=lf
+Dockerfile   text eol=lf
+*.yml        text eol=lf
+*.yaml       text eol=lf
+*.js         text eol=lf
+*.json       text eol=lf
+*.md         text eol=lf
+
+# Binary files: never touch
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.ico  binary
+*.woff2 binary
