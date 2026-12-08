@@ -65,6 +65,7 @@ Code layout inside each service: `src/index.js` (setup), `src/routes/*.js`, `src
 1. `cp .env.example .env` and set `DATABASE_URL` (Neon connection string), `JWT_SECRET`, `INTERNAL_API_KEY`, admin and AWS values (region, keys, `S3_BUCKET`).
 2. `npm run install:all` (installs root, 4 services, frontend).
 3. `npm run db:init` (creates the tables in your database; safe to re-run).
+   `npm run db:reset` wipes all restaurants and menus and restarts IDs at REST001 (keeps admins; add `-- --s3` to also delete the S3 images).
 4. `npm run dev` starts all 4 services (`node --watch-path=./src`, so only source edits restart them) plus Vite on http://localhost:5173.
    Vite proxies `/api/auth|restaurants|menus|events` to ports 4001-4004 (SSE-safe), replacing the gateway.
 5. Check: `curl localhost:5173/api/auth/health`.
