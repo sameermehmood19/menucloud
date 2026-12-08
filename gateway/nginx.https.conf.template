@@ -1,0 +1,37 @@
+# HTTPS version. ${DOMAIN} is filled in by the nginx image from the DOMAIN env variable
+# (set in .env, e.g. DOMAIN=13-211-45-67.sslip.io). Used via docker-compose.https.yml.
+server {
+  listen 80;
+  server_tokens off;
+
+  location = /health {
+    default_type application/json;
+    return 200 '{"service":"gateway","status":"ok"}';
+  }
+
+  # Certbot renewal challenge
+  location /.well-known/acme-challenge/ {
+    root /var/www/certbot;
+  }
+
+  # Everything else -> HTTPS
+  location / {
+    return 301 https://$host$request_uri;
+  }
+}
+
+server {
+  listen 443 ssl;
+  http2 on;
+  server_name ${DOMAIN};
+  server_tokens off;
+
+  ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+  ssl_protocols       TLSv1.2 TLSv1.3;
+  ssl_session_cache   shared:SSL:10m;
+
+  add_header Strict-Transport-Security "max-age=31536000" always;
+
+  include /etc/nginx/routes.inc;
+}
