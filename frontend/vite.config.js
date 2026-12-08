@@ -20,6 +20,7 @@ export default defineConfig({
       // SSE: no timeout, and the stream is passed through unbuffered.
       '/api/events': {
         ...proxyTo(4004),
+        rewrite: (path) => path.replace(/^\/api\/events/, '/events'), // /api/events/REST001 -> /events/REST001
         timeout: 0,
         proxyTimeout: 0,
         configure: (proxy) => {
