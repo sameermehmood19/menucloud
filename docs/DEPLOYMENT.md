@@ -316,26 +316,46 @@ docker stats --no-stream          # CPU / memory per container
 
 ## 11. Demo day checklist
 
-The project has no written 11-step script, so this list covers the full MenuCloud flow in 11 steps. Replace it with your lecturer's script if it differs.
-
 **Before the demo (the day before and 30 min ahead)**
 - [ ] Instance is **running**; Elastic IP attached; `ssh` works from your laptop (security group SSH = *My IP* on the venue Wi-Fi).
 - [ ] `docker compose ps` shows everything `(healthy)`; CloudWatch alarm is `OK`, email subscription is confirmed.
-- [ ] Open https://YOUR-NAME.sslip.io (or `http://YOUR_IP`) once so Neon wakes up.
-- [ ] Have two browser windows ready: Admin and a Display window (can be a second monitor/phone). Have 2 menu images (jpg/png under 10 MB) on the desktop.
-- [ ] Optionally start from a clean state: on your laptop `npm run db:reset -- --s3`.
+- [ ] **Reset the data** so the new restaurant gets `REST001` (see below).
+- [ ] Open the public URL once so Neon wakes up.
+- [ ] Two browser windows (or a laptop and a phone) ready: Admin and Display. Two different menu images (jpg/png under 10 MB) on the desktop.
+- [ ] Browser tabs open and logged in to: EC2 console (Sydney), Neon console, S3 bucket `menucloud-sameer`, CloudWatch.
 
-**The 11 steps**
-1. Show the architecture (`docs/architecture.md` diagram) and the EC2 console (instance running, region Sydney, Elastic IP).
-2. Open the public URL; show the padlock (HTTPS).
-3. Log in as admin (JWT).
-4. Add a restaurant: it gets code `REST001`.
-5. Add a second restaurant: `REST002` (codes are automatic).
-6. Open `/display/REST001` in another window: shows "no menu yet".
-7. Upload menu image 1 for REST001: the display updates **without refresh** (SSE).
-8. Upload menu image 2 (replace): display crossfades to the new image; history shows both, with the last update time.
-9. Deactivate the subscription of REST001: the display switches to "paused"; reactivate it: the menu returns.
-10. Show S3 (`menucloud-sameer`, folder `menus/REST001/`) and the Neon tables (`restaurants`, `menus`).
-11. Show operations: `docker compose ps` (healthy), CloudWatch CPU/memory graph and the status-check alarm.
+### Reset the data on the EC2 server (`db:reset`)
+
+`db:reset` deletes all restaurants and menus (`TRUNCATE ... RESTART IDENTITY CASCADE`), so the next restaurant is `REST001` again. The admin account is **kept**. With `--s3` it also deletes the menu images from the bucket. Do this before every rehearsal and before the real demo.
+
+The server has no Node.js installed, so run the script inside the menu-service container (it already has the database and S3 libraries):
+
+```bash
+cd ~/menucloud
+git pull        # make sure you have the latest scripts/db-reset.js
+docker compose run --rm --no-deps -v "$PWD/scripts:/app/scripts:ro" menu-service node scripts/db-reset.js --s3
+```
+
+Expected output: `Deleted all restaurants and menus, counters reset. Admins kept: 1.` and `Deleted N image(s) from S3.` Leave out `--s3` to keep the images in S3 (only the database is reset). On your laptop the same thing is `npm run db:reset -- --s3`.
+
+Reload the admin dashboard afterwards: the restaurant list must be empty.
+
+### The 11 steps (official scenario)
+
+| # | Step | What to do / say |
+|---|------|------------------|
+| 1 | Open the app using its cloud public URL | Open `https://YOUR-NAME.sslip.io` (or `http://YOUR_IP`) in the browser; point out it is not localhost, and the padlock. |
+| 2 | Log in to the admin dashboard | Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. (JWT login via auth-service.) |
+| 3 | Add a restaurant named "ABC Restaurant" | Dashboard -> Add restaurant -> name `ABC Restaurant` -> Save. |
+| 4 | Show its generated ID `REST001` | Point at the code in the table / detail page. Codes are generated automatically by restaurant-service. |
+| 5 | Upload the first menu image for REST001 | Open the restaurant -> drag in menu image 1 -> upload. It goes to S3 and the database. |
+| 6 | Open `/display/REST001` in another browser or device | Phone or second window: `https://YOUR-NAME.sslip.io/display/REST001`. |
+| 7 | Show the uploaded menu is displayed | The full-screen display shows image 1. |
+| 8 | Upload a second, updated menu image | In the admin window, upload menu image 2 for REST001. |
+| 9 | Show the display updates automatically without refresh | Do not touch the display window: it crossfades to image 2 (Server-Sent Events; 10-second polling is the fallback). Mention the history list shows both uploads. |
+| 10 | Show the cloud VM, database and object storage resources | EC2 console (instance running, ap-southeast-2, Elastic IP) -> Neon console tables `restaurants` and `menus` -> S3 bucket `menucloud-sameer`, folder `menus/REST001/` with both images. |
+| 11 | Show Docker containers and cloud monitoring | SSH in, run `docker compose ps` (all `healthy`) and `docker stats --no-stream`; then CloudWatch: CPU, `mem_used_percent`, status check and the alarms. |
+
+If something goes wrong live: display not updating -> wait 10 seconds (polling) and show `docker compose logs realtime-service`; see section 10.
 
 **Afterwards:** stop the instance (Actions -> Instance state -> Stop) if you will not need it again soon.

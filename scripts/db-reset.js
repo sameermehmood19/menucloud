@@ -7,8 +7,15 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const { Client } = require('pg');
 
 async function deleteFromS3(keys) {
-  // The AWS SDK is installed in menu-service, so load it from there.
-  const { S3Client, DeleteObjectsCommand } = require(path.join(__dirname, '..', 'services', 'menu-service', 'node_modules', '@aws-sdk', 'client-s3'));
+  // The AWS SDK is installed in menu-service: load it from there on a laptop,
+  // or directly when this script runs inside the menu-service container (EC2).
+  let sdk;
+  try {
+    sdk = require(path.join(__dirname, '..', 'services', 'menu-service', 'node_modules', '@aws-sdk', 'client-s3'));
+  } catch {
+    sdk = require('@aws-sdk/client-s3');
+  }
+  const { S3Client, DeleteObjectsCommand } = sdk;
   const s3 = new S3Client({ region: process.env.AWS_REGION });
   for (let i = 0; i < keys.length; i += 1000) { // S3 allows 1000 keys per request
     const batch = keys.slice(i, i + 1000).map((Key) => ({ Key }));
