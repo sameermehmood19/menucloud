@@ -1,0 +1,104 @@
+# Used on the cloud VM: docker compose up --build
+# (Locally without Docker, use `npm run dev` instead - see CLAUDE.md.)
+x-service: &service
+  env_file: .env
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  auth-service:
+    <<: *service
+    build: ./services/auth-service
+    environment: &db-env
+      PORT: 4001
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      RESTAURANT_SERVICE_URL: http://restaurant-service:4002
+      MENU_SERVICE_URL: http://menu-service:4003
+      REALTIME_SERVICE_URL: http://realtime-service:4004
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4001/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  restaurant-service:
+    <<: *service
+    build: ./services/restaurant-service
+    environment:
+      <<: *db-env
+      PORT: 4002
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4002/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  menu-service:
+    <<: *service
+    build: ./services/menu-service
+    environment:
+      <<: *db-env
+      PORT: 4003
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4003/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  realtime-service:
+    <<: *service
+    build: ./services/realtime-service
+    environment:
+      <<: *db-env
+      PORT: 4004
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4004/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  gateway:
+    build: ./gateway
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - auth-service
+      - restaurant-service
+      - menu-service
+      - realtime-service
+      - frontend
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  pgdata:

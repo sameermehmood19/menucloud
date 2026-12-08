@@ -1,0 +1,15 @@
+{
+  "name": "menucloud",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install && npm install --prefix services/auth-service && npm install --prefix services/restaurant-service && npm install --prefix services/menu-service && npm install --prefix services/realtime-service && npm install --prefix frontend",
+    "dev": "concurrently -n auth,restaurant,menu,realtime,web -c blue,green,yellow,magenta,cyan \"npm run dev --prefix services/auth-service\" \"npm run dev --prefix services/restaurant-service\" \"npm run dev --prefix services/menu-service\" \"npm run dev --prefix services/realtime-service\" \"npm run dev --prefix frontend\"",
+    "db:init": "node scripts/db-init.js"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.1",
+    "dotenv": "^16.4.5",
+    "pg": "^8.12.0"
+  }
+}
