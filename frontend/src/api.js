@@ -22,6 +22,8 @@ async function request(path, { method = 'GET', body, token = auth.token } = {}) 
     },
     body: body ? JSON.stringify(body) : undefined,
   });
+  // A redirected API call (e.g. a gateway 301) turns a POST into a GET and returns the wrong thing.
+  if (res.redirected) throw new ApiError('The server redirected this request. Check the gateway configuration.', res.status);
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     // An expired/invalid token on a protected call: back to the login page.
@@ -31,26 +33,53 @@ async function request(path, { method = 'GET', body, token = auth.token } = {}) 
     }
     throw new ApiError((data && data.error) || `Request failed (${res.status})`, res.status);
   }
+  // A 2xx without JSON means something other than our API answered (for example the web page).
+  if (res.status !== 204 && data === null) throw new ApiError('The server sent an unexpected response.', res.status);
+  return data;
+}
+
+// Never send a request for "undefined": fail with a clear message instead.
+function needId(id) {
+  if (id === undefined || id === null || id === '' || id === 'undefined') throw new ApiError('Missing restaurant id.', 0);
+  return id;
+}
+
+// A restaurant row must have an id and a code, otherwise the reply was not what we asked for.
+function restaurantRow(data) {
+  if (!data || typeof data !== 'object' || !data.id || !data.code) throw new ApiError('The server sent an unexpected response.', 0);
   return data;
 }
 
 export const api = {
   login: (email, password) => request('/api/auth/login', { method: 'POST', body: { email, password }, token: null }),
-  restaurants: () => request('/api/restaurants'),
-  restaurant: (id) => request(`/api/restaurants/${id}`),
-  createRestaurant: (data) => request('/api/restaurants', { method: 'POST', body: data }),
-  setSubscription: (id, is_active) => request(`/api/restaurants/${id}/subscription`, { method: 'PATCH', body: { is_active } }),
-  deleteRestaurant: (id) => request(`/api/restaurants/${id}`, { method: 'DELETE' }),
-  history: (id) => request(`/api/menus/${id}/history`),
-  updateRestaurant: (id, data) => request(`/api/restaurants/${id}`, { method: 'PUT', body: data }),
-  activity: () => request('/api/restaurants/activity'),
+  restaurants: async () => {
+    const list = await request('/api/restaurants');
+    if (!Array.isArray(list)) throw new ApiError('The server sent an unexpected response.', 0);
+    return list;
+  },
+  restaurant: async (id) => restaurantRow(await request(`/api/restaurants/${needId(id)}`)),
+  createRestaurant: async (data) => restaurantRow(await request('/api/restaurants', { method: 'POST', body: data })),
+  updateRestaurant: async (id, data) => restaurantRow(await request(`/api/restaurants/${needId(id)}`, { method: 'PUT', body: data })),
+  setSubscription: async (id, is_active) => restaurantRow(await request(`/api/restaurants/${needId(id)}/subscription`, { method: 'PATCH', body: { is_active } })),
+  deleteRestaurant: (id) => request(`/api/restaurants/${needId(id)}`, { method: 'DELETE' }),
+  activity: async () => {
+    const list = await request('/api/restaurants/activity');
+    if (!Array.isArray(list)) throw new ApiError('The server sent an unexpected response.', 0);
+    return list;
+  },
+  history: async (id) => {
+    const data = await request(`/api/menus/${needId(id)}/history`);
+    if (!data || !Array.isArray(data.menus)) throw new ApiError('The server sent an unexpected response.', 0);
+    return data;
+  },
   changePassword: (currentPassword, newPassword) => request('/api/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } }),
   info: () => request('/api/menus/info'),
-  publicRestaurant: (code) => request(`/api/restaurants/public/${code}`, { token: null }),
+  publicRestaurant: (code) => request(`/api/restaurants/public/${encodeURIComponent(code)}`, { token: null }),
 
   // XHR (not fetch) so we can report upload progress.
   uploadMenu(id, file, onProgress) {
     return new Promise((resolve, reject) => {
+      try { needId(id); } catch (err) { reject(err); return; }
       const form = new FormData();
       form.append('image', file);
       const xhr = new XMLHttpRequest();
@@ -61,7 +90,10 @@ export const api = {
         let data = null;
         try { data = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
         if (xhr.status === 401) { auth.clear(); window.dispatchEvent(new Event('menucloud:logout')); }
-        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+        if (xhr.status >= 200 && xhr.status < 300) {
+          if (data && data.menu) resolve(data);
+          else reject(new ApiError('The server sent an unexpected response.', xhr.status));
+        }
         else reject(new ApiError((data && data.error) || `Upload failed (${xhr.status})`, xhr.status));
       };
       xhr.onerror = () => reject(new ApiError('Network error during upload.', 0));

@@ -22,6 +22,8 @@ menu-service -> AWS S3
 ```
 Planned data flow: admin uploads image -> menu-service stores it in S3 and inserts a `menus` row -> notifies realtime-service -> realtime-service pushes an SSE event -> display page reloads the image. The display page also polls every 10 s in case SSE drops.
 
+Gateway routes (`gateway/routes.inc`) match `/api/<name>` with or without a trailing slash (no 301 redirects: a redirected POST becomes a GET) and use Docker DNS (`resolver 127.0.0.11`) with variables in `proxy_pass`, so a rebuilt container never causes a 502; because of the variables each location rewrites the path itself. The frontend API client treats any non-2xx, redirected, non-JSON or wrongly shaped reply as an error and never sends `undefined` ids.
+
 Gateway/proxy strips the `/api/<name>` prefix, so inside a service routes are just `/health`, `/login`, etc.
 **Exception:** `/api/events/X` maps to `/events/X` (so `/api/events/REST001` reaches `GET /events/REST001`). `POST /notify` is internal and is never routed by the gateway.
 
