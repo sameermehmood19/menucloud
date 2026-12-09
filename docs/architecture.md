@@ -99,7 +99,7 @@ erDiagram
 
 | Table | Purpose | Notes |
 |---|---|---|
-| `admins` | Administrator accounts | Seeded from `ADMIN_EMAIL`/`ADMIN_PASSWORD` at auth-service start. Not linked to other tables (single admin role). |
+| `admins` | Administrator accounts | Created from `ADMIN_EMAIL`/`ADMIN_PASSWORD` at the first auth-service start; the password can then be changed on the Settings page. Not linked to other tables (single admin role). |
 | `restaurants` | One row per restaurant | `code` is `REST` + 3-digit id, built in the same SQL statement as the insert. `is_active` is the subscription flag. |
 | `menus` | One row per uploaded image | Only one row per restaurant has `is_active = true`; older rows are the menu history. Index on `(restaurant_id, uploaded_at DESC)`. Deleting a restaurant deletes its rows. |
 

@@ -1,45 +1,26 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { api } from '../api';
-import { formatDateTime, greeting, isToday, timeAgo } from '../lib/format';
+import { useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import useRestaurants from '../lib/useRestaurants';
+import { isToday, greeting, timeAgo } from '../lib/format';
 import AddRestaurantModal from '../components/AddRestaurantModal';
-import Badge from '../components/Badge';
 import Button from '../components/Button';
 import Card from '../components/Card';
-import Table from '../components/Table';
-import Toggle from '../components/Toggle';
+import RestaurantTable from '../components/RestaurantTable';
 import Topbar from '../components/Topbar';
-import { useToast } from '../components/Toast';
 import heroImg from '../assets/img/dashboard-hero.png';
 import arrowGreen from '../assets/icons/arrow-green.svg';
 import activityIcon from '../assets/icons/activity-heading.svg';
 import plateIcon from '../assets/icons/plate.svg';
-import rowView from '../assets/icons/row-view.svg';
-import rowUpload from '../assets/icons/row-upload.svg';
-import rowDisplay from '../assets/icons/row-display.svg';
-import rowMore from '../assets/icons/row-more.svg';
 
 const PAGE_SIZE = 6;
 
 export default function Dashboard() {
-  const toast = useToast();
   const [params] = useSearchParams();
-  const [restaurants, setRestaurants] = useState(null);
-  const [error, setError] = useState('');
+  const { restaurants, setRestaurants, error, reload: load } = useRestaurants();
   const [adding, setAdding] = useState(false);
   const [page, setPage] = useState(0);
   const [showAll, setShowAll] = useState(false);
   const q = (params.get('q') || '').trim().toLowerCase();
-
-  const load = useCallback(async () => {
-    try {
-      setRestaurants(await api.restaurants());
-      setError('');
-    } catch (err) {
-      setError(err.message);
-    }
-  }, []);
-  useEffect(() => { load(); }, [load]);
 
   const list = restaurants || [];
   const stats = {
@@ -68,69 +49,6 @@ export default function Dashboard() {
     });
     return events.sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 4);
   }, [list]);
-
-  async function toggleSubscription(r) {
-    const next = !r.is_active;
-    setRestaurants((rows) => rows.map((x) => (x.id === r.id ? { ...x, is_active: next } : x))); // optimistic
-    try {
-      await api.setSubscription(r.id, next);
-      toast({ title: next ? 'SUBSCRIPTION ACTIVE' : 'SUBSCRIPTION PAUSED', message: `${r.name} is now ${next ? 'active' : 'inactive'}` });
-    } catch (err) {
-      setRestaurants((rows) => rows.map((x) => (x.id === r.id ? { ...x, is_active: r.is_active } : x)));
-      toast({ title: 'COULD NOT UPDATE', message: err.message, tone: 'error' });
-    }
-  }
-
-  async function remove(r) {
-    if (!window.confirm(`Delete ${r.name} (${r.code}) and its menu history? This cannot be undone.`)) return;
-    try {
-      await api.deleteRestaurant(r.id);
-      toast({ title: 'RESTAURANT DELETED', message: `${r.name} was removed` });
-      load();
-    } catch (err) {
-      toast({ title: 'COULD NOT DELETE', message: err.message, tone: 'error' });
-    }
-  }
-
-  const columns = [
-    {
-      key: 'name', label: 'RESTAURANT', width: 178,
-      render: (r) => (
-        <Link to={`/restaurants/${r.id}`} className={`flex items-center gap-2 ${r.is_active ? '' : 'opacity-[0.69]'}`}>
-          <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[17px] bg-linen font-serif text-[18px] font-semibold text-brass">
-            {r.name[0]}
-          </span>
-          <span className="truncate text-small font-medium text-espresso">{r.name}</span>
-        </Link>
-      ),
-    },
-    {
-      key: 'code', label: 'ID', width: 91,
-      render: (r) => (
-        <span className="inline-flex h-6 items-center rounded-xl border border-gold bg-ivory px-[7px] font-mono text-[11px] font-medium text-charcoal">{r.code}</span>
-      ),
-    },
-    {
-      key: 'menu', label: 'CURRENT MENU', width: 112,
-      render: (r) =>
-        r.menu_image_url ? (
-          <img src={r.menu_image_url} alt="" className={`h-[38px] w-[27px] rounded-[4px] object-cover ${r.is_active ? '' : 'opacity-[0.64]'}`} />
-        ) : (
-          <span className="flex h-[38px] w-[27px] items-center justify-center rounded-[4px] border border-dashed border-hairline text-[10px] text-taupe">—</span>
-        ),
-    },
-    { key: 'updated', label: 'LAST UPDATED', width: 151, render: (r) => <span className="text-[11.5px] text-charcoal">{r.menu_updated_at ? formatDateTime(r.menu_updated_at) : 'No menu yet'}</span> },
-    {
-      key: 'subscription', label: 'SUBSCRIPTION', width: 169,
-      render: (r) => (
-        <span className="flex items-center gap-2">
-          <Badge status={r.is_active ? 'active' : 'inactive'} />
-          <Toggle checked={r.is_active} onChange={() => toggleSubscription(r)} aria-label={`Toggle subscription for ${r.name}`} />
-        </span>
-      ),
-    },
-    { key: 'actions', label: 'ACTIONS', width: 133, render: (r) => <RowActions r={r} onDelete={() => remove(r)} /> },
-  ];
 
   const emptyState = (
     <div className="flex h-[360px] flex-col items-center justify-center border-b border-hairline px-4 text-center">
@@ -212,10 +130,10 @@ export default function Dashboard() {
             {!restaurants && !error ? (
               <p className="rounded-card border border-hairline bg-ivory p-8 text-small text-taupe">Loading restaurants…</p>
             ) : (
-              <Table
-                columns={columns}
+              <RestaurantTable
                 rows={visible}
-                rowClass={() => 'last:border-b-0'}
+                setRows={setRestaurants}
+                reload={load}
                 empty={emptyState}
                 footer={
                   <>
@@ -242,7 +160,7 @@ export default function Dashboard() {
             <div className="flex flex-col gap-1">
               <p className="eyebrow">WORKSPACE LOG</p>
               <div className="flex items-center justify-between">
-                <h2 className="text-h3">Recent Activity</h2>
+                <Link to="/activity" className="text-h3 hover:underline" title="See all activity">Recent Activity</Link>
                 <img src={activityIcon} alt="" className="h-[17px] w-[17px]" />
               </div>
             </div>
@@ -277,50 +195,5 @@ export default function Dashboard() {
         onCreated={() => { setPage(0); load(); }}
       />
     </>
-  );
-}
-
-// view / upload / open display / more
-function RowActions({ r, onDelete }) {
-  const navigate = useNavigate();
-  const [menu, setMenu] = useState(false);
-  const toast = useToast();
-  const dim = r.is_active ? '' : 'opacity-[0.67]';
-  const btn = `flex h-[26px] w-6 items-center justify-center rounded hover:bg-linen ${dim}`;
-
-  useEffect(() => {
-    if (!menu) return undefined;
-    const close = () => setMenu(false);
-    window.addEventListener('click', close);
-    return () => window.removeEventListener('click', close);
-  }, [menu]);
-
-  async function copyUrl() {
-    const url = `${window.location.origin}/display/${r.code}`;
-    try { await navigator.clipboard.writeText(url); toast({ title: 'LINK COPIED', message: url }); }
-    catch { toast({ title: 'COPY FAILED', message: url, tone: 'error' }); }
-  }
-
-  return (
-    <div className="relative flex items-center gap-[5px]">
-      <button className={btn} title="View restaurant" aria-label="View restaurant" onClick={() => navigate(`/restaurants/${r.id}`)}>
-        <img src={rowView} alt="" className="h-[15px] w-[15px]" />
-      </button>
-      <button className={btn} title="Upload menu" aria-label="Upload menu" onClick={() => navigate(`/restaurants/${r.id}#replace`)}>
-        <img src={rowUpload} alt="" className="h-[15px] w-[15px]" />
-      </button>
-      <a className={btn} title="Open display" aria-label="Open display" href={`/display/${r.code}`} target="_blank" rel="noreferrer">
-        <img src={rowDisplay} alt="" className="h-[15px] w-[15px]" />
-      </a>
-      <button className={btn} title="More" aria-label="More actions" onClick={(e) => { e.stopPropagation(); setMenu((m) => !m); }}>
-        <img src={rowMore} alt="" className="h-[15px] w-[15px]" />
-      </button>
-      {menu && (
-        <div className="absolute right-0 top-[30px] z-20 w-[170px] overflow-hidden rounded-card border border-hairline bg-ivory py-1 shadow-card">
-          <button onClick={copyUrl} className="block w-full px-3 py-2 text-left text-small text-charcoal hover:bg-linen">Copy display URL</button>
-          <button onClick={onDelete} className="block w-full px-3 py-2 text-left text-small text-wine hover:bg-linen">Delete restaurant</button>
-        </div>
-      )}
-    </div>
   );
 }

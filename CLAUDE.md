@@ -30,9 +30,9 @@ All error responses are `{ "error": "message" }`. Full curl examples are in [REA
 
 | Service | Routes (inside the service) |
 |---|---|
-| auth-service | `POST /login` (bcrypt, returns JWT, 8h) · `GET /verify`. Seeds/updates the admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` on every start. |
-| restaurant-service | JWT: `GET /`, `POST /`, `GET/PUT/DELETE /:id`, `PATCH /:id/subscription` (body `{is_active}` or empty = flip). Public: `GET /public/:code` -> `{code, name, is_active, menu}` (`menu` is null when inactive or no upload). Code is built from the serial id in one SQL statement (`REST` + 3-digit id). |
-| menu-service | JWT: `POST /:restaurantId/upload` (multipart field `image`, jpg/png checked by magic bytes, 10 MB), `GET /:restaurantId/history`. Public: `GET /image/:menuId` -> 302 to a 5-minute pre-signed S3 URL. |
+| auth-service | `POST /login` (bcrypt, returns JWT, 8h) · `GET /verify` · `POST /change-password {currentPassword,newPassword}` (JWT, min 8 chars). Creates the admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` only if it does not exist yet, so a changed password survives restarts (to reset it, delete the row in `admins`). |
+| restaurant-service | JWT: `GET /`, `POST /`, `GET/PUT/DELETE /:id`, `PATCH /:id/subscription` (body `{is_active}` or empty = flip). `GET /activity` (recent events: created, menu uploaded/replaced, subscription changed; built from `created_at`, `menus.uploaded_at`, `restaurants.subscription_changed_at`). Public: `GET /public/:code` -> `{code, name, is_active, menu}` (`menu` is null when inactive or no upload). Code is built from the serial id in one SQL statement (`REST` + 3-digit id). |
+| menu-service | JWT: `GET /info` -> `{bucket, region}` (Settings page) · `POST /:restaurantId/upload` (multipart field `image`, jpg/png checked by magic bytes, 10 MB), `GET /:restaurantId/history`. Public: `GET /image/:menuId` -> 302 to a 5-minute pre-signed S3 URL. |
 | realtime-service | `GET /events/:code` (SSE: `connected`, `menu-updated`, `: heartbeat` every 25 s) · `POST /notify {code}` needs header `x-internal-key` = `INTERNAL_API_KEY`. |
 
 Upload flow: menu-service uploads to S3 (`menus/<code>/<time>-<rand>.<ext>`), then in one DB transaction marks the old menu inactive and inserts the new active one, then calls realtime `/notify`. A failed notify does not fail the upload (response has `notified:false`; displays still poll).
@@ -64,7 +64,7 @@ Code layout inside each service: `src/index.js` (setup), `src/routes/*.js`, `src
 ## Run locally (no Docker)
 1. `cp .env.example .env` and set `DATABASE_URL` (Neon connection string), `JWT_SECRET`, `INTERNAL_API_KEY`, admin and AWS values (region, keys, `S3_BUCKET`).
 2. `npm run install:all` (installs root, 4 services, frontend).
-3. `npm run db:init` (creates the tables in your database; safe to re-run).
+3. `npm run db:init` (creates the tables in your database; safe to re-run). Re-run it after pulling: it also adds the `restaurants.subscription_changed_at` column the Activity page needs.
    `npm run db:reset` wipes all restaurants and menus and restarts IDs at REST001 (keeps admins; add `-- --s3` to also delete the S3 images).
 4. `npm run dev` starts all 4 services (`node --watch-path=./src`, so only source edits restart them) plus Vite on http://localhost:5173.
    Vite proxies `/api/auth|restaurants|menus|events` to ports 4001-4004 (SSE-safe), replacing the gateway.
@@ -79,12 +79,13 @@ Full beginner guide for AWS EC2 (ap-southeast-2), HTTPS, CloudWatch and the demo
 5. Check: `curl localhost/api/auth/health`, `docker compose ps` (all `healthy`).
 
 ## Frontend (built)
-React 18 + Vite + Tailwind (design tokens in `tailwind.config.js`, from the Figma file) + React Router. Routes: `/login`, `/dashboard`, `/restaurants/:id` (admin, guarded by `AdminLayout`, JWT in localStorage `menucloud_token`), and public `/display/:code`.
+React 18 + Vite + Tailwind (design tokens in `tailwind.config.js`, from the Figma file) + React Router + `qrcode` (QR images). Routes: `/login`; admin pages guarded by `AdminLayout` (JWT in localStorage `menucloud_token`): `/dashboard`, `/restaurants`, `/restaurants/:id`, `/menus`, `/displays`, `/activity`, `/settings`; public `/display/:code`. Every sidebar item is a real page and highlights when active.
 - `src/api.js`: all backend calls (`api.*`), token helpers; a 401 clears the token and fires `menucloud:logout`. Upload uses XHR for progress.
-- `src/components/`: Button, Input, Badge, Toggle, Card, Table, Modal, Toast, Sidebar, Topbar, AdminLayout, AddRestaurantModal.
-- `src/pages/`: Login, Dashboard (real stats, table, add modal, activity derived from data), RestaurantDetail (preview, drag-drop upload, history), Display.
+- `src/components/`: Button, Input, Badge, Toggle, Card, Table, Modal, Toast, Sidebar, Topbar, AdminLayout, AddRestaurantModal, EditRestaurantModal, ConfirmModal (delete asks first), RestaurantTable (shared by Dashboard and Restaurants: view/upload/open display/more = edit, copy URL, delete), EmptyState, PageHead.
+- `src/lib/`: `format.js`, `useRestaurants.js` (loads the list), `useQuery.js` (top bar search text, kept in `?q=`), `copy.js` (copy with a fallback for plain-http).
+- `src/pages/`: Login, Dashboard (real stats, table, add modal, activity derived from data), Restaurants (search via top bar, All/Active/Inactive filter, paging), Menus (grid of current menus), Displays (URL, copy, open, live/paused, QR per display; editable base address so a phone can reach the laptop), Activity (timeline by day), Settings (admin email, change password, version/region/bucket), RestaurantDetail (preview, drag-drop upload, history), Display.
 - Display page: polls `/api/restaurants/public/:code` every 10 s and also on SSE `menu-updated`; crossfades two image layers; states loading / no menu / paused / not found / "Reconnecting..." when offline. Sizes use `vmin`.
-- Sidebar items Menus, Displays, Activity, Settings are inert ("coming soon").
+- The top bar search filters Dashboard / Restaurants / Menus / Displays; on other pages it jumps to `/restaurants?q=`. The bell opens Activity.
 
 ## Not built yet
 The Docker setup and EC2 deployment have not been run yet.

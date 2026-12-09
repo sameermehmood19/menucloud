@@ -297,7 +297,7 @@ docker stats --no-stream          # CPU / memory per container
 | `permission denied ... docker.sock` | You did not log out and in after `usermod -aG docker ubuntu`. |
 | Build killed / `exit code 137` / server freezes | Out of memory. Check swap: `free -h` (section 4). Retry `docker compose up -d --build`. |
 | A container is `unhealthy` or restarting | `docker compose logs --tail 50 <service>`. Usually a wrong or missing `.env` value (`JWT_SECRET`, `DATABASE_URL`). After editing `.env`: `docker compose up -d --force-recreate`. |
-| Login says "Invalid credentials" | `.env` `ADMIN_EMAIL` / `ADMIN_PASSWORD` are applied on every start of auth-service. Recreate it: `docker compose up -d --force-recreate auth-service`. |
+| Login says "Invalid credentials" | `ADMIN_EMAIL` / `ADMIN_PASSWORD` only create the admin the first time. If the password was changed in Settings (or `.env` changed later), the database keeps the old one. Reset it by deleting the admin row (`DELETE FROM admins;` in the Neon SQL editor) and recreating auth-service: `docker compose up -d --force-recreate auth-service`. |
 | `relation "restaurants" does not exist` | Neon tables missing. Run the db-init command from section 6. |
 | DB errors like `connection terminated` / SSL | `DATABASE_URL` must end with `?sslmode=require`. Neon free databases sleep; the first request after idle can take a few seconds. |
 | Upload fails with `AccessDenied` / `NoSuchBucket` | Check `S3_BUCKET=menucloud-sameer`, `AWS_REGION=ap-southeast-2`, IAM keys, and that the IAM user may `s3:PutObject` and `s3:GetObject` on the bucket. |

@@ -44,6 +44,11 @@ router.get('/image/:menuId', wrap(async (req, res) => {
 }));
 
 // ---------- admin routes (JWT required) ----------
+// GET /info -> where the menu images are stored (shown on the Settings page)
+router.get('/info', requireAuth, (req, res) => {
+  res.json({ bucket: process.env.S3_BUCKET || null, region: process.env.AWS_REGION || 'ap-southeast-2' });
+});
+
 // POST /:restaurantId/upload   multipart form, field "image"
 router.post('/:restaurantId/upload', requireAuth, upload.single('image'), wrap(async (req, res) => {
   const restaurantId = parseId(req.params.restaurantId, 'Restaurant id');
