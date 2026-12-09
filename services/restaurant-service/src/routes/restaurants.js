@@ -76,6 +76,28 @@ router.post('/', wrap(async (req, res) => {
   res.status(201).json(rows[0]);
 }));
 
+// GET /activity -> recent events, newest first (for the Activity page).
+// Built from existing data: created_at, menus.uploaded_at, subscription_changed_at.
+router.get('/activity', wrap(async (req, res) => {
+  const { rows } = await db.query(
+    `SELECT * FROM (
+       SELECT 'restaurant_created' AS type, r.id AS restaurant_id, r.code, r.name, r.created_at AS at
+       FROM restaurants r
+       UNION ALL
+       SELECT CASE WHEN EXISTS (SELECT 1 FROM menus o WHERE o.restaurant_id = m.restaurant_id AND o.id < m.id)
+                   THEN 'menu_replaced' ELSE 'menu_uploaded' END,
+              r.id, r.code, r.name, m.uploaded_at
+       FROM menus m JOIN restaurants r ON r.id = m.restaurant_id
+       UNION ALL
+       SELECT CASE WHEN r.is_active THEN 'subscription_activated' ELSE 'subscription_paused' END,
+              r.id, r.code, r.name, r.subscription_changed_at
+       FROM restaurants r WHERE r.subscription_changed_at IS NOT NULL
+     ) events
+     ORDER BY at DESC LIMIT 100`
+  );
+  res.json(rows);
+}));
+
 // GET /:id
 router.get('/:id', wrap(async (req, res) => {
   const { rows } = await db.query(`${SELECT_WITH_MENU} WHERE r.id = $1`, [parseId(req.params.id)]);
@@ -102,7 +124,7 @@ router.patch('/:id/subscription', wrap(async (req, res) => {
   if (wanted !== undefined && typeof wanted !== 'boolean') throw httpError(400, '"is_active" must be true or false.');
 
   const { rows } = await db.query(
-    'UPDATE restaurants SET is_active = COALESCE($1::boolean, NOT is_active) WHERE id = $2 RETURNING *',
+    'UPDATE restaurants SET is_active = COALESCE($1::boolean, NOT is_active), subscription_changed_at = now() WHERE id = $2 RETURNING *',
     [wanted === undefined ? null : wanted, id]
   );
   if (!rows[0]) throw httpError(404, 'Restaurant not found.');
