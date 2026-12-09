@@ -1,7 +1,8 @@
 const bcrypt = require('bcryptjs');
 const db = require('./db');
 
-// Creates (or updates the password of) the admin from ADMIN_EMAIL / ADMIN_PASSWORD.
+// Creates the admin from ADMIN_EMAIL / ADMIN_PASSWORD if it does not exist yet.
+// An existing admin is left alone, so a password changed in Settings survives restarts.
 async function seedAdmin() {
   const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD;
@@ -10,7 +11,7 @@ async function seedAdmin() {
   const hash = await bcrypt.hash(password, 10);
   await db.query(
     `INSERT INTO admins (email, password_hash) VALUES ($1, $2)
-     ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash`,
+     ON CONFLICT (email) DO NOTHING`,
     [email, hash]
   );
   console.log('Admin account ready: ' + email);

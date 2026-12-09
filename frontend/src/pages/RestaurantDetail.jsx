@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../api';
+import { copyText, displayUrl } from '../lib/copy';
 import { formatDateTime } from '../lib/format';
 import Badge from '../components/Badge';
 import Button from '../components/Button';
@@ -98,14 +99,9 @@ export default function RestaurantDetail() {
   }
 
   async function copyUrl() {
-    const url = `${window.location.origin}/display/${restaurant.code}`;
-    try {
-      await navigator.clipboard.writeText(url);
+    if (await copyText(displayUrl(restaurant.code), toast)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
-      toast({ title: 'LINK COPIED', message: url });
-    } catch {
-      toast({ title: 'COPY FAILED', message: url, tone: 'error' });
     }
   }
 
@@ -115,7 +111,7 @@ export default function RestaurantDetail() {
         <Topbar title="Restaurants" />
         <div className="p-8">
           <p className="rounded-card bg-wine/[0.08] px-3 py-2 text-small text-wine">{error}</p>
-          <Link to="/dashboard" className="mt-4 inline-block text-control font-medium text-forest hover:underline">← Back to dashboard</Link>
+          <Link to="/restaurants" className="mt-4 inline-block text-control font-medium text-forest hover:underline">← Back to restaurants</Link>
         </div>
       </>
     );
@@ -145,7 +141,7 @@ export default function RestaurantDetail() {
           />
           <div className="relative flex flex-col gap-[3px] self-start">
             <p className="text-[12px] leading-[17px] text-linen">
-              <Link to="/dashboard" className="hover:underline">Restaurants</Link> / {restaurant.name}
+              <Link to="/restaurants" className="hover:underline">Restaurants</Link> / {restaurant.name}
             </p>
             <h2 className="text-[49px] leading-[44px] tracking-[-0.196px] text-ivory">{restaurant.name}</h2>
             <p className="font-serif text-[32px] font-semibold italic leading-[33px] tracking-[-0.32px] text-gold">Menu management</p>

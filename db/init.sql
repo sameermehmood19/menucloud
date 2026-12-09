@@ -27,4 +27,7 @@ CREATE TABLE IF NOT EXISTS menus (
   uploaded_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Added later for the Activity page. Safe to re-run on an existing database.
+ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS subscription_changed_at TIMESTAMPTZ;
+
 CREATE INDEX IF NOT EXISTS idx_menus_restaurant ON menus(restaurant_id, uploaded_at DESC);

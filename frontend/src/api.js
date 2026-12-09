@@ -42,6 +42,10 @@ export const api = {
   setSubscription: (id, is_active) => request(`/api/restaurants/${id}/subscription`, { method: 'PATCH', body: { is_active } }),
   deleteRestaurant: (id) => request(`/api/restaurants/${id}`, { method: 'DELETE' }),
   history: (id) => request(`/api/menus/${id}/history`),
+  updateRestaurant: (id, data) => request(`/api/restaurants/${id}`, { method: 'PUT', body: data }),
+  activity: () => request('/api/restaurants/activity'),
+  changePassword: (currentPassword, newPassword) => request('/api/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } }),
+  info: () => request('/api/menus/info'),
   publicRestaurant: (code) => request(`/api/restaurants/public/${code}`, { token: null }),
 
   // XHR (not fetch) so we can report upload progress.
